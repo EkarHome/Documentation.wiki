@@ -441,3 +441,86 @@ systemctl restart fail2ban
 fail2ban-client status
 fail2ban-client status sshd
 ```
+
+### Automatic security updates
+
+Enable auto-upgrades
+```bash
+sudo dpkg-reconfigure --priority=low unattended-upgrades
+```
+
+Confirm the “auto-upgrades” config file exists and is enabled
+```bash
+sudo cat /etc/apt/apt.conf.d/20auto-upgrades
+```
+Make sure it only installs what we want
+
+```bash
+sudo nano /etc/apt/apt.conf.d/50unattended-upgrades
+```
+
+Optional (recommended): enable automatic removal of unused deps
+Optional (cautious): auto-reboot if required
+```ini
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Unattended-Upgrade::Remove-New-Unused-Dependencies "true";
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+```
+Verify systemd timers that run apt jobs
+```bash
+systemctl list-timers --all | grep -E 'apt-daily|apt-daily-upgrade' || true
+systemctl status apt-daily.timer apt-daily-upgrade.timer --no-pager
+```
+Dry-run a security update (no changes, just verification)
+```bash
+sudo unattended-upgrade --dry-run --debug
+```
+### Baseline kernel/network hardening
+
+```bash
+sudo nano /etc/sysctl.d/99-hardening.conf
+```
+
+```ini
+# ---- Basic network hardening (safe defaults for servers) ----
+net.ipv4.ip_forward = 0
+net.ipv6.conf.all.forwarding = 0
+
+# Disable ICMP redirects and source routing
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv6.conf.all.accept_source_route = 0
+net.ipv6.conf.default.accept_source_route = 0
+
+# Log suspicious packets
+net.ipv4.conf.all.log_martians = 1
+net.ipv4.conf.default.log_martians = 1
+
+# Enable SYN cookies (basic DoS resilience)
+net.ipv4.tcp_syncookies = 1
+
+# Ignore broadcast pings
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+
+```
+
+Apply sysctl changes immediately
+
+```bash
+sudo sysctl --system
+```
+
+Confirm a few key values took effect
+
+```bash
+sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.tcp_syncookies
+```
