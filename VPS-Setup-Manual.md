@@ -136,96 +136,74 @@ ss -tulpn | grep -Ei 'monarx|:1721|:65529' || echo "OK: no monarx ports listenin
 awk -F: '($3>=1000)&&($1!="nobody"){print $1" uid="$3" home="$6" shell="$7}' /etc/passwd
 ```
 
-### SSH
+## SSH
+### Non-root admin user creation and SSH directory setup:
+* Confirm you are root on the VPS: avoids permission issues and prevents half-applied configuration changes.
+* Create a dedicated non-root admin user and set a strong password: enforces least-privilege and reduces risk vs logging in as root.
+* Add the user to the sudo group: allows administration without using root directly and provides audit logs.
+* Verify group membership: confirms the user can administer before root login is disabled.
+* Create the user's .ssh directory with proper permissions: ensures secure key storage for SSH.
+
+
 ```bash
-# Confirm you are root on the VPS before doing user/system changes.
-# Security: avoids permission issues + prevents half-applied config changes.
 whoami
-
-# Create a dedicated non-root admin user, set a strong password (even if you disable SSH passwords later).
-# Security: least-privilege—reduces risk vs logging in as root.
-adduser [uname]  # 
-
-# Add the user to sudo group so they can administer without using root directly.
-# Security: privilege separation + sudo logs who did what.
+adduser [uname]  
 usermod -aG sudo [uname]
-
-# Verify group membership.
-# Security: confirms the user can admin before you disable root login.
-id [uname]  # Expected: includes sudo
-
-install -d -m 700 -o ekardeploy -g ekardeploy /home/ekardeploy/.ssh
+id [uname]
 ```
-
+**On your laptop**
+* Generate a modern Ed25519 keypair with stronger KDF rounds (-a 64) to protect the private key at rest.
+> * Security: key-based auth is far more resistant to brute-force than passwords.
+* Print the public key so you can copy it to the server.
+> * Security: you ONLY share the .pub key—never the private key.
+install -d -m 700 -o [uname]-g [uname]/home/[uname]/.ssh
 ```powershell
-# Generate a modern Ed25519 keypair with stronger KDF rounds (-a 64) to protect the private key at rest.
-# Security: key-based auth is far more resistant to brute-force than passwords.
 ssh-keygen -t ed25519 -a 64 -f $env:USERPROFILE\.ssh\[filename] -C "[uname]@ekar"
-
+type $env:USERPROFILE\.ssh\[filename].pub
 ```
-```powershell
-# Print the public key so you can copy it to the server.
-# Security: you ONLY share the .pub key—never the private key.
-type $env:USERPROFILE\.ssh\ekardeploy.pub
-
-```
+**On your vps**
+* Ensures the .ssh directory exists so SSH recognizes the user's keys.
+* Sets the correct permissions on the directory (700) to prevent other users from accessing it.
+* Creates the authorized_keys file where allowed public keys are stored.
+* Sets file permissions (600) to prevent tampering or disclosure; SSH requires secure permissions.
+* Ensures the directory and file are owned by the correct user to prevent privilege confusion and SSH refusing the key.
 
 ```bash
-# Create .ssh directory if missing.
-# Security: SSH will ignore unsafe key files/dirs; correct setup prevents lockouts and avoids accidental exposure.
-mkdir -p /home/ekardeploy/.ssh
-
-# Set directory permissions (owner full access only).
-# Security: prevents other users from reading/modifying SSH configuration.
-chmod 700 /home/ekardeploy/.ssh
-
-# Create authorized_keys file (where allowed public keys live).
-touch /home/ekardeploy/.ssh/authorized_keys
-
-# Set file permissions (owner read/write only).
-# Security: prevents key tampering or disclosure; SSH may refuse insecure perms.
-chmod 600 /home/ekardeploy/.ssh/authorized_keys
-
-# Ensure the user owns the directory and file.
-# Security: prevents privilege confusion and SSH refusing the key due to ownership.
-chown -R ekardeploy:ekardeploy /home/ekardeploy/.ssh
-
-# Paste the public key into authorized_keys.
-# Security: this enables key-only access for that user.
-nano /home/ekardeploy/.ssh/authorized_keys
+install -d -m 700 -o $USERNAME -g $USERNAME /home/$USERNAME/.ssh
+touch /home/$USERNAME/.ssh/authorized_keys
+chmod 600 /home/$USERNAME/.ssh/authorized_keys
+chown -R $USERNAME:$USERNAME /home/$USERNAME/.ssh
+nano /home/$USERNAME/.ssh/authorized_keys
 ```
+add the key generated on your laptop and save
+
+* Re-apply ownership and permissions as a sanity check.
+> Security: avoids “bad ownership or modes” errors and prevents accidentally open perms.
 ```bash
-
-# Re-apply ownership and permissions as a sanity check.
-# Security: avoids “bad ownership or modes” errors and prevents accidentally open perms.
-chown -R ekardeploy:ekardeploy /home/ekardeploy/.ssh
-chmod 700 /home/ekardeploy/.ssh
-chmod 600 /home/ekardeploy/.ssh/authorized_keys
-
+chown -R $USERNAME:$USERNAME /home/$USERNAME/.ssh
+chmod 700 /home/$USERNAME/.ssh
+chmod 600 /home/$USERNAME/.ssh/authorized_keys
 ```
+* Remove old host key entry for the IP.
+> Security: prevents connecting while your laptop still distrusts the server; use this after rebuild/reinstall.
+* Test SSH login using your key.
+> Security: ALWAYS confirm key login works in a NEW session before disabling password/root login.
 ```powershell
-# Remove old host key entry for the IP.
-# Security: prevents connecting while your laptop still distrusts the server; use this after rebuild/reinstall.
-ssh-keygen -R 85.209.95.66
-
-# Test SSH login using your key.
-# Security: ALWAYS confirm key login works in a NEW session before disabling password/root login.
+ssh-keygen -R $YOUR_VPS_IP
 ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes ADMIN_USER@YOUR_VPS_IP
-
 ```
+
+* Backup the main sshd_config with a timestamp to allow fast rollback if you lock yourself out.
+* Confirm that backups exist to verify safety before making changes.
+* Use a drop-in configuration file instead of editing the main sshd_config: reduces conflicts with package updates and cloud-init defaults, and keeps changes modular.
+
 ```bash
-# Backup sshd_config with timestamp.
-# Security: fast rollback if you lock yourself out.
 cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.bak.$(date +%F_%H%M%S)
-
-# Confirm backups exist.
 ls -al /etc/ssh/sshd_config*
-
-# Edit a drop-in file (cleaner than editing the main config).
-# Security: reduces conflicts with package updates and cloud-init defaults.
 nano /etc/ssh/sshd_config.d/99-hardening.conf
-
 ```
+copy the contents below to the file and save
+
 ```ini
 # =========================
 # SSH Hardening (Debian 12)
@@ -278,50 +256,58 @@ ClientAliveCountMax 2
 LogLevel VERBOSE
 ```
 
+Checking cloud-init’s SSH override file.
+> Security: cloud-init can re-enable password auth; you MUST ensure it’s not undoing your hardening.
+
 ```bash
-# You’re checking cloud-init’s SSH override file.
-# Security: cloud-init can re-enable password auth; you MUST ensure it’s not undoing your hardening.
 nano /etc/ssh/sshd_config.d/50-cloud-init.conf
 ```
+Ensure password auth is disabled there too.
+> Security: avoids cloud-init overriding your drop-in in some setups.
+
 ```ini
-# You’re ensuring password auth is disabled there too.
-# Security: avoids cloud-init overriding your drop-in in some setups.
 PasswordAuthentication no
 ```
-```bash
-# Search all ssh configs for password auth directives.
-# Security: “source of truth” is effective config; this finds conflicts/duplicates.
-grep -Rni 'PasswordAuthentication' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf
+* Search all SSH config files for any 'PasswordAuthentication' directives:
+> ensures you know the effective source of truth and detect conflicts/duplicates.
+* Configure cloud-init to disable SSH password authentication:
+> prevents cloud-init from re-enabling password logins on reboot or provisioning events.
 
-# Tell cloud-init not to allow SSH password auth.
-# Security: prevents it from re-enabling passwords on reboot/provision events.
+```bash
+grep -Rni 'PasswordAuthentication' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf
 nano /etc/cloud/cloud.cfg.d/99-disable-ssh-passwords.cfg
 ```
+add/update the below in the file
 ```ini
 ssh_pwauth: false
 ```
-```bash# Test sshd configuration syntax BEFORE reloading.
-# Security: prevents pushing a broken config that could lock you out.
+
+* Test the SSH configuration syntax before applying changes:
+> prevents pushing a broken config that could lock you out.
+* Expect 0 (success) from the test command.
+* Reload SSH service (safer than restart):
+> applies changes without killing existing SSH sessions.
+* Confirm SSH is healthy and running.
+* Show effective SSH settings:
+> ensures you know the actual runtime configuration for root login, password auth, keyboard-interactive auth, and allowed users.
+
+```bash
 sshd -t
-
-# Expect 0 (success).
-echo $?
-
-# Reload (safer than restart).
-# Security: reload applies changes without killing existing SSH sessions.
+echo $?  # Expected output: 0 (success)
 systemctl reload ssh
-
-# Confirm ssh is healthy.
 systemctl status ssh --no-pager
-
-# Show effective settings.
-# Security: confirms what sshd is ACTUALLY using (not just what files say).
 sshd -T | egrep -i 'permitrootlogin|passwordauthentication|kbdinteractiveauthentication|allowusers'
 
 ```
+**On your laptop**
+
+* Confirm that root login is blocked over SSH.
+* Confirm that password authentication is blocked for the admin user.
+* Confirm that key-based authentication works correctly for the created user.
+> Using -i with IdentitiesOnly ensures the specific key is used and no other keys interfere.
+
 ```powershell
 ssh root@YOUR_VPS_IP #should be blocked
-ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no ADMIN_USER@YOUR_VPS_IP #should be blocked
-ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes ADMIN_USER@YOUR_VPS_IP
-
+ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no USER@YOUR_VPS_IP #should be blocked
+ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes USER@YOUR_VPS_IP
 ```
