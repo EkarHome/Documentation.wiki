@@ -311,3 +311,29 @@ ssh root@YOUR_VPS_IP #should be blocked
 ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no USER@YOUR_VPS_IP #should be blocked
 ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes USER@YOUR_VPS_IP
 ```
+
+### Configuring UFW
+
+* Deny all incoming connections by default: reduces attack surface.
+* Allow all outgoing connections by default: ensures the server can reach updates, APIs, and other services.
+> Specific ports/services can be allowed later explicitly (e.g., SSH, HTTP, HTTPS).
+* Allow SSH on temporary and new ports: ensures remote access while enforcing firewall rules.
+* Allow HTTP (80/tcp) and HTTPS (443/tcp): required for web traffic.
+* Using comments helps track purpose of each rule for auditing and clarity.
+* Enabling the firewall enforces all configured rules, reducing the attack surface.
+* Checking verbose status confirms which rules are active and ensures expected ports are allowed.
+
+```bash
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow 22/tcp comment 'SSH temporary'
+ufw allow 49222/tcp comment 'SSH new port'
+ufw allow 80/tcp comment 'HTTP'
+ufw allow 443/tcp comment 'HTTPS'
+ufw enable
+ufw status verbose
+```
+#### Change SSH port safely
+
+
+ 
