@@ -1,5 +1,3 @@
-- [ ] Create repository
-
 ### System verification and updates:
 * Show OS release details: confirm correct distro/version for proper hardening.
 * Show kernel + architecture: ensures modern kernel and patched system after upgrades.
@@ -90,85 +88,51 @@ LLMNR=no
 MulticastDNS=no
 ```
 
-4. 
+
+* Restart the resolver service so the new configuration takes effect immediately.
+> * Security-wise: ensures you’re actually running with the hardened settings.
+* Show current service status and recent logs (without paging): confirms it restarted cleanly and helps catch configuration errors immediately.
+
 ```bash
-
-# Restart the resolver service so the new configuration takes effect immediately.
-# Security-wise: ensures you’re actually running with the hardened settings (not “pending changes”).
 systemctl restart systemd-resolved
-
-# Show current service status and recent logs (without paging).
-# Security-wise: confirms it restarted cleanly and helps catch config errors right away.
 systemctl status systemd-resolved --no-pager
+
 ```
 
-### Remove monarx-agent
+### Monarx agent removal and verification:
+* Stop the Monarx agent service immediately: halts its daemon and any active monitoring/network activity.
+* Disable the Monarx agent from starting on boot: prevents persistence after reboot.
+* Purge Monarx packages and configs: removes service configs, unit files, and package-owned settings.
+* Remove unused dependencies installed only for Monarx: reduces attack surface.
+* Clean old cached .deb packages: reduces clutter, minor security hygiene.
+* Check for remaining Monarx processes: verifies the agent truly stopped.
+* Inspect systemd unit status: confirms whether service is gone/disabled or if another supervisor manages it.
+* Confirm no Monarx-related ports are listening: ensures no local/remote listeners remain.
+* List extra APT repository files: third-party repos can reintroduce packages (supply-chain risk).
+* Search APT sources for Monarx repo entries: ensures no repository is left behind.
+* Remove Monarx repository file if it exists: prevents future package fetches.
+* Refresh APT package index: ensures package lists reflect only trusted repositories.
+* Confirm no Monarx packages remain installed: double-verifies complete removal.
+* Double-check for running processes and listening ports: final validation step.
+* List human users (UID >= 1000) excluding 'nobody': detect suspicious/unauthorized accounts.
 
 
 ```bash
-# Stop the Monarx agent service right now.
-# Security-wise: immediately halts its running daemon (no more active monitoring/changes/network activity).
 systemctl stop monarx-agent
-
-# Disable the Monarx agent from starting automatically on boot.
-# Security-wise: prevents it from reappearing after reboot (common persistence mechanism).
 systemctl disable monarx-agent
-
-# Purge Monarx packages and their config files (stronger than "remove").
-# Security-wise: ensures service configs, unit files, and package-owned settings are deleted (reduces persistence).
 apt -y purge monarx-agent monarx-protect monarx-protect-autodetect
-
-# Remove unused dependencies that were installed only for Monarx.
-# Security-wise: reduces attack surface by removing extra libraries/tools you no longer need.
 apt -y autoremove --purge
-
-# Clean old cached .deb packages from APT.
-# Security-wise: mostly hygiene; reduces clutter and removes stale cached installers (not a major security step).
 apt -y autoclean
-
-# Check if any Monarx processes are still running.
-# Security-wise: verifies the agent truly stopped (malware/agents sometimes restart via another supervisor).
 pgrep -a monarx || echo "OK: no monarx processes running"
-
-# Inspect systemd unit status.
-# Security-wise: confirms whether the service is gone/disabled or if something is still managing it.
-# Note: if the unit is removed, you'll typically see "Unit monarx-agent.service could not be found."
 systemctl status monarx-agent --no-pager
-
-# Confirm no Monarx-related ports are listening (example ports shown).
-# Security-wise: ensures the agent isn’t exposing local/remote listeners that could be abused.
 ss -tulpn | grep -E 'monarx|:1721|:65529' || echo "OK: no monarx ports are listening"
-
-# List extra APT repository definition files.
-# Security-wise: third-party repos can re-install packages or introduce supply-chain risk—good to audit.
 ls -al /etc/apt/sources.list.d/
-
-# Search APT sources for any Monarx repo entries.
-# Security-wise: ensures you’re not leaving a repo behind that could reinstall Monarx on future upgrades.
 grep -R "monarx" -n /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || echo "OK: no monarx apt entries found"
-
-# Remove the Monarx repository file if it exists.
-# Security-wise: prevents APT from fetching Monarx packages again from that source.
 rm -f /etc/apt/sources.list.d/monarx.list
-
-# Refresh APT package index after repo changes.
-# Security-wise: ensures your package lists reflect the current trusted repositories only.
 apt update
-
-# Confirm no Monarx packages remain installed.
-# Security-wise: double-verifies the software is fully removed (no leftover packages).
 dpkg -l | grep -i monarx || echo "OK: no monarx packages installed"
-
-# Double-check again for running processes by name.
-# Security-wise: catches edge cases where something respawned after package removal.
 pgrep -a monarx || echo "OK: no monarx processes running"
-
-# Double-check listening ports again.
-# Security-wise: ensures nothing is bound to those ports after cleanup (good final validation step).
 ss -tulpn | grep -Ei 'monarx|:1721|:65529' || echo "OK: no monarx ports listening"
-
-# List “human” users (UID >= 1000) excluding nobody, with home + shell.
-# Security-wise: helps detect suspicious/unauthorized user accounts that could have been created for persistence.
 awk -F: '($3>=1000)&&($1!="nobody"){print $1" uid="$3" home="$6" shell="$7}' /etc/passwd
 ```
 
