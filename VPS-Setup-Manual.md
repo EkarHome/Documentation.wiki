@@ -136,8 +136,8 @@ ss -tulpn | grep -Ei 'monarx|:1721|:65529' || echo "OK: no monarx ports listenin
 awk -F: '($3>=1000)&&($1!="nobody"){print $1" uid="$3" home="$6" shell="$7}' /etc/passwd
 ```
 
-## SSH
-### Non-root admin user creation and SSH directory setup:
+### SSH
+#### Non-root admin user creation and SSH directory setup:
 * Confirm you are root on the VPS: avoids permission issues and prevents half-applied configuration changes.
 * Create a dedicated non-root admin user and set a strong password: enforces least-privilege and reduces risk vs logging in as root.
 * Add the user to the sudo group: allows administration without using root directly and provides audit logs.
@@ -334,6 +334,110 @@ ufw enable
 ufw status verbose
 ```
 #### Change SSH port safely
+* Backup the main sshd_config with a timestamp for quick rollback in case of mistakes.
+* Use a drop-in configuration file instead of editing the main file:
+> reduces conflicts with package updates and keeps changes modular.
+* Editing manually allows you to apply hardening directives safely.
 
+```bash
+cp -a /etc/ssh/sshd_config /root/sshd_config.backup.$(date +%F_%H%M%S)
+nano /etc/ssh/sshd_config.d/99-hardening.conf
+```
+Add/update the below
+```ini
+# TEMP: listen on both ports until we verify new port works
+Port 22
+Port 49222
 
+Protocol 2
+
+# Disable root SSH login (we keep your current root session open while testing)
+PermitRootLogin no
+
+# Keys only (after your key test succeeds)
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+ChallengeResponseAuthentication no
+
+UsePAM yes
+
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding local
+PermitTunnel no
+
+MaxAuthTries 3
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2
+
+```
+
+Test SSH configuration syntax to prevent misconfigurations that could lock you out.
+* Check the exit code (0 = success) to confirm the syntax is valid.
+* Reload SSH service to apply changes without disconnecting active sessions.
+* Verify SSH daemon is listening on the expected ports.
+* Test key-based login on the new SSH port to ensure remote access works as intended.
+
+```bash
+sshd -t
+echo $?  # Expected output: 0 (success)
+systemctl reload ssh
+ss -tulpn | grep sshd
+ssh -p 49222 -i $env:USERPROFILE\.ssh\ekar_vps_ed25519 debian@<YOUR_VPS_IP>
+```
+
+If the new port works, remove port 22.
  
+```bash
+nano /etc/ssh/sshd_config.d/99-hardening.conf
+```
+remove port 22 and save 
+
+```ini
+Port 22
+```
+
+check ssh syntax and reload
+
+```bash
+sshd -t
+systemctl reload ssh
+```
+remove firewall allow for 22
+
+```bash
+ufw delete allow 22/tcp
+ufw status verbose
+```
+
+### Fail2ban for SSH
+
+Enable fail2ban and Create an sshd jail override
+
+```bash
+systemctl enable --now fail2ban
+nano /etc/fail2ban/jail.d/sshd.local
+```
+
+copy the contents below to the file and save
+
+```ini
+[sshd]
+enabled = true
+port = 49222
+backend = systemd
+maxretry = 5
+findtime = 10m
+bantime = 1h
+banaction = ufw
+```
+
+reload fail2ban
+
+```bash
+systemctl restart fail2ban
+fail2ban-client status
+fail2ban-client status sshd
+```
