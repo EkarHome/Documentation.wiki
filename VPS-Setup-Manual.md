@@ -1,148 +1,68 @@
-### Setting up the VPS
+### System verification and updates:
+* Show OS release details: confirm correct distro/version for proper hardening.
+* Show kernel + architecture: ensures modern kernel and patched system after upgrades.
+* Refresh APT package lists: required to reliably install latest security fixes.
+* Full upgrade: closes known vulnerabilities; full-upgrade handles dependencies.
+* Remove unused packages: reduces attack surface and removes leftover configs.
+* Clean old cached packages: keeps system tidy, reduces errors, minor security benefit.
+
 ```bash
-# Show OS release details (important to confirm you’re on the expected distro/version
-# so you apply the right hardening steps and security guidance for Debian 12).
 cat /etc/os-release
-
-# Show kernel + arch (security-wise: confirms you’re running a modern kernel and helps
-# verify you actually rebooted into a patched kernel after upgrades).
 uname -a
-
-# Refresh APT package lists (security-wise: you can’t reliably install security fixes
-# or verify “latest” versions without up-to-date package indexes).
 apt update
-
-# Upgrade everything (security-wise: closes known vulnerabilities in installed packages;
-# full-upgrade also handles dependency changes that sometimes carry security fixes).
 apt -y full-upgrade
-
-# Remove unused packages (security-wise: fewer packages = smaller attack surface;
-# purging configs can remove old/unsafe leftovers).
 apt -y autoremove --purge
-
-# Clean old cached packages (security-wise: reduces disk usage and removes stale packages;
-# not a huge “security” step, but keeps the system tidy and less error-prone).
 apt -y autoclean
-
 reboot
-uname -a
-# Set timezone (security-wise: correct timestamps matter for auditing, incident response,
-# fail2ban bans, log correlation, and forensics).
+```
+### Timezone and time synchronization:
+* Set timezone: correct timestamps matter for auditing, incident response, fail2ban bans, log correlation, and forensics.
+* Verify time + NTP status: accurate time prevents messy logs and helps security tools work correctly; wrong time can break TLS validation and monitoring.
+* Check time sync service: consistent time helps log integrity, alerting, certificate validation, and troubleshooting authentication/security issues.
+
+
+```bash
 sudo timedatectl set-timezone America/New_York
-
-# Verify time + NTP status (security-wise: accurate time prevents messy logs and helps
-# security tools work correctly; wrong time can break TLS validation and monitoring).
 timedatectl
-
-# Check time sync service (security-wise: consistent time helps log integrity, alerting,
-# certificate validation, and troubleshooting weird auth/security issues).
 systemctl status systemd-timesyncd --no-pager
+```
+### Security & system tools installation (all in one command):
+* sudo: allows least-privilege admin usage and audit trails via logs.
+* curl & wget: fetch files from trusted sources; verify TLS/certs.
+* ca-certificates: enables proper HTTPS/TLS verification.
+* gnupg2: verify signed packages/repositories; prevents tampered installs.
+* lsb-release: detects correct distro/version to avoid wrong commands.
+* ufw: firewall to allow only required ports, block others.
+* fail2ban: protects against brute-force attacks (e.g., SSH).
+* unattended-upgrades: automatically applies security updates.
+* apt-listchanges: shows important package updates and security changes.
+* vim-tiny & nano: reliable editors for safe config changes.
+* less: safely view long files/logs.
+* htop: monitor processes and spot suspicious activity.
+* iotop: detect abnormal disk writes (malware/ransomware).
+* iftop: monitor network traffic, detect unexpected connections.
+* iproute2: modern networking tools for routes, interfaces, sockets.
+* dnsutils: verify DNS and troubleshoot domain resolution issues.
+* lsof: check which process is using files/ports.
+* psmisc: process management tools (pstree, killall, fuser).
+* rsyslog: centralize and strengthen logging.
+* logrotate: rotate logs to prevent disk exhaustion.
+* openssh-server: remote administration; requires hardening post-install.
 
-# Install sudo (security-wise: lets you stop using root directly; supports least-privilege
-# admin and audit trails (who ran what) via sudo logs).
-apt -y install sudo
+```bash
+apt -y install sudo curl wget ca-certificates gnupg2 lsb-release ufw fail2ban \
+unattended-upgrades apt-listchanges vim-tiny nano less htop iotop iftop iproute2 \
+dnsutils lsof psmisc rsyslog logrotate openssh-server
+```
+### SSH service and exposure checks:
+* Enable and start SSH: makes remote access reliable; ensure firewall rules and SSH hardening are applied to reduce attack exposure.
+* Check SSH status: verify it’s running correctly and not failing due to config errors.
+* List listening ports + owning processes: confirms what’s actually exposed to the network; aim for the smallest possible list (usually just SSH + web ports).
 
-# Install curl (security-wise: needed to fetch repository keys, verify endpoints,
-# test HTTPS/TLS, and pull security tooling/scripts from trusted sources).
-apt -y install curl
-
-# Install wget (security-wise: similar to curl—useful for downloading updates/files;
-# choose trusted sources and verify hashes/signatures when possible).
-apt -y install wget
-
-# Install CA certificates (security-wise: enables proper TLS verification for HTTPS;
-# without this, downloads/APIs may fail or people may bypass verification—dangerous).
-apt -y install ca-certificates
-
-# Install GnuPG (security-wise: you can verify signed repositories and packages;
-# prevents “trust me bro” installs and helps avoid tampered software).
-apt -y install gnupg2
-
-# Install lsb-release (security-wise: many official install scripts detect distro/version;
-# reduces the chance of running the wrong commands that weaken security).
-apt -y install lsb-release
-
-# Install UFW firewall manager (security-wise: a firewall is a primary layer of defense;
-# you explicitly allow only required ports (e.g., 22/80/443) and block everything else).
-apt -y install ufw
-
-# Install Fail2ban (security-wise: mitigates brute-force attacks by banning IPs after
-# repeated login failures—especially important for SSH exposed to the internet).
-apt -y install fail2ban
-
-# Install unattended-upgrades (security-wise: automatically applies security patches
-# so you’re not exposed for weeks because you forgot to update).
-apt -y install unattended-upgrades
-
-# Install apt-listchanges (security-wise: shows important package change notices;
-# helps you spot security-relevant behavior changes, service restarts, or warnings).
-apt -y install apt-listchanges
-
-# Install vim-tiny (security-wise: you’ll edit config files frequently; having a reliable
-# editor reduces mistakes that accidentally open services or weaken configs).
-apt -y install vim-tiny
-
-# Install nano (security-wise: same reason—quick safe edits; fewer “I’ll do it later”
-# delays when you need to change a critical config right now).
-apt -y install nano
-
-# Install less (security-wise: safely view long configs/logs without altering them;
-# helpful for reviewing sshd_config, nginx configs, fail2ban logs, etc.).
-apt -y install less
-
-# Install htop (security-wise: helps you spot suspicious processes, high CPU miners,
-# unknown services, and unusual resource usage quickly).
-apt -y install htop
-
-# Install iotop (security-wise: ransomware/malware often causes heavy disk writes;
-# iotop helps detect abnormal disk activity and the responsible process).
-apt -y install iotop
-
-# Install iftop (security-wise: helps detect unexpected outbound traffic (data exfiltration),
-# command-and-control traffic, or weird connections).
-apt -y install iftop
-
-# Install iproute2 (security-wise: modern, maintained networking tools; needed to inspect
-# routes, interfaces, and sockets accurately (critical for exposure checks)).
-apt -y install iproute2
-
-# Install dnsutils (security-wise: helps verify DNS, troubleshoot hijacks/misconfig,
-# and validate domain resolution for your services and SSL certificates).
-apt -y install dnsutils
-
-# Install lsof (security-wise: identify which process is bound to a port or holding a file;
-# great for tracking unknown listeners or suspicious file locks).
-apt -y install lsof
-
-# Install psmisc (security-wise: tools like pstree help visualize process trees (spot malware
-# chains); killall/fuser help safely stop rogue processes or services).
-apt -y install psmisc
-
-# Install rsyslog (security-wise: strengthens logging options; you can forward logs to another
-# server later (centralized logs help detect tampering and preserve evidence)).
-apt -y install rsyslog
-
-# Install logrotate (security-wise: prevents logs from filling disk (DoS risk) and keeps
-# logs manageable for auditing; ensures old logs are archived/rotated correctly).
-apt -y install logrotate
-
-# Install OpenSSH server (security-wise: required for remote administration; once installed,
-# you must harden it (keys only, disable root login, limit users, etc.)).
-apt -y install openssh-server
-
-# Enable and start SSH (security-wise: makes remote access reliable; BUT you should ensure
-# firewall rules and ssh hardening are applied to reduce attack exposure).
+```bash
 systemctl enable --now ssh
-
-# Check SSH status (security-wise: verify it’s running as expected and not failing due to
-# config errors—misconfigurations can cause you to “open up” unsafe quick fixes).
 systemctl status ssh --no-pager
-
-# List listening ports + owning processes (security-wise: confirms what’s actually exposed
-# to the network; you want the smallest possible list—usually just SSH + web ports).
 ss -tulpn
-
-
 ```
 
 ### Disable LLMNR / mDNS (remove port 5355 exposure)
