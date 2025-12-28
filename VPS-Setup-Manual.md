@@ -1,3 +1,5 @@
+- [ ] Create repository
+
 ### System verification and updates:
 * Show OS release details: confirm correct distro/version for proper hardening.
 * Show kernel + architecture: ensures modern kernel and patched system after upgrades.
@@ -66,33 +68,25 @@ ss -tulpn
 ```
 
 ### Disable LLMNR / mDNS (remove port 5355 exposure)
-
+* Create a full backup of /etc/systemd/resolved.conf before making changes.
+> * The -a flag preserves permissions, ownership, and timestamps for safe restoration.
+> * Appends today’s date (YYYY-MM-DD) so multiple backups can be kept.
+* Open the config file in an editor to make persistent DNS resolver changes.
+* Security note: editing directly works, but a drop-in file is usually cleaner/safer long-term.
 
 ```bash
-
-# Create a full backup of the current resolved.conf BEFORE changing anything.
-# -a preserves permissions/ownership/timestamps (good for restoring safely).
-# Appends today’s date (YYYY-MM-DD) so you can keep multiple backups.
 cp -a /etc/systemd/resolved.conf /etc/systemd/resolved.conf.bak.$(date +%F)
-
-# Open the config file in an editor to make persistent DNS resolver changes.
-# Security note: editing directly works, but a drop-in file is usually cleaner/safer long-term.
 nano /etc/systemd/resolved.conf
-
 ```
+add/update these values in the file:
 
-3. add/update these values in the file:
+* This section defines settings for systemd-resolved’s resolver behavior.
+* Disable LLMNR (Link-Local Multicast Name Resolution): reduces risk of local-network name spoofing/poisoning attacks.
+* Disable Multicast DNS (mDNS / Bonjour style local discovery): reduces local discovery and spoofing surface; usually not needed on servers.
+
 ```ini
-# This section defines settings for systemd-resolved’s resolver behavior.
 [Resolve]
-
-# Disable LLMNR (Link-Local Multicast Name Resolution).
-# Security-wise: reduces risk of local-network name spoofing/poisoning attacks
-# (LLMNR is often abused on LANs to trick machines into authenticating to attackers).
 LLMNR=no
-
-# Disable Multicast DNS (mDNS / “Bonjour” style local discovery).
-# Security-wise: reduces local discovery + spoofing surface; servers usually don’t need mDNS.
 MulticastDNS=no
 ```
 
