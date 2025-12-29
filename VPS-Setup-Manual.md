@@ -524,3 +524,39 @@ Confirm a few key values took effect
 ```bash
 sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.tcp_syncookies
 ```
+
+### Install and harden Nginx
+
+```bash
+sudo apt update
+sudo apt -y install nginx
+```
+Start and enable Nginx
+```bash
+sudo systemctl enable --now nginx
+sudo systemctl status nginx --no-pager
+```
+Confirm what’s publicly listening
+```bash
+sudo ss -tulpn | grep -E 'nginx|:80|:443' || true
+```
+Turn off version leakage
+```bash
+sudo nano /etc/nginx/conf.d/00-hardening.conf
+```
+
+```ini
+server_tokens off;
+```
+
+Create reusable security headers snippet
+```bash
+sudo nano /etc/nginx/snippets/security-headers.conf
+```
+
+```ini
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+```
