@@ -889,8 +889,8 @@ mmdblookup --file /usr/share/GeoIP/GeoLite2-City.mmdb --ip 8.8.8.8 country iso_c
 grep -R "geoip2_module" /etc/nginx/modules-enabled /etc/nginx/nginx.conf || true
 load_module modules/ngx_http_geoip2_module.so;
 cd /var/www/ekar
-node scripts/provision-user.js --email [admin@ekarhomeimprovement.com](mailto:admin@ekarhomeimprovement.com) --role superadmin --password "RayanZouheir=2025"
+node scripts/provision-user.js --email [***](mailto:***) --role *** --password "***"
 sudo journalctl -u ekar.service -e -f
-node scripts/provision-user.js --email [a@b.com](mailto:a@b.com) --role superadmin --password "ab"
+node scripts/provision-user.js --email [a@b.com](mailto:a@b.com) --role *** --password "***"
 psql -U web -d ekar -f database_init/init.sql
 ```
