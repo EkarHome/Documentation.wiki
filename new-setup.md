@@ -442,6 +442,13 @@ add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
 ## 15) Install GeoIP2 (DO THIS BEFORE adding `geoip2` to nginx config)
 
+Edit the file
+```bash
+sudo nano /etc/apt/sources.list.d/debian.sources
+```
+
+Set Component to [main contrib]
+
 ```bash
 sudo apt -y install libnginx-mod-http-geoip2 geoipupdate mmdb-bin
 sudo nano /etc/GeoIP.conf
