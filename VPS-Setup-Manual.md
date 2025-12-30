@@ -119,7 +119,7 @@ chown -R $EUSER:$EUSER /home/$EUSER/.ssh                # Ensures correct owners
 chmod 700 /home/$EUSER/.ssh                             # Ensures only the user can access .ssh to prevent unauthorized access
 chmod 600 /home/$EUSER/.ssh/authorized_keys             # Restricts key file access to prevent unauthorized reading
 ```
-## Test SSH login using your key.
+# Test SSH login using your key.
 ```powershell
 ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes ADMIN_USER@YOUR_VPS_IP  # Securely connects using a specific SSH key, ignoring other keys
 ```
@@ -215,7 +215,7 @@ sshd -T | egrep -i 'permitrootlogin|passwordauthentication|kbdinteractiveauthent
 
 
 ```
-# On Laptop:  Verify SSH Access Restrictions
+# On Windows:  Verify SSH Access Restrictions
 
 ```powershell
 ssh root@85.209.95.66                                           # Tests that root login is blocked (should fail)
@@ -224,36 +224,23 @@ ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes USER@85.209.95.66  #
 
 ```
 
-### Configuring UFW
-
-* Deny all incoming connections by default: reduces attack surface.
-* Allow all outgoing connections by default: ensures the server can reach updates, APIs, and other services.
-> Specific ports/services can be allowed later explicitly (e.g., SSH, HTTP, HTTPS).
-* Allow SSH on temporary and new ports: ensures remote access while enforcing firewall rules.
-* Allow HTTP (80/tcp) and HTTPS (443/tcp): required for web traffic.
-* Using comments helps track purpose of each rule for auditing and clarity.
-* Enabling the firewall enforces all configured rules, reducing the attack surface.
-* Checking verbose status confirms which rules are active and ensures expected ports are allowed.
+# Configure Basic Firewall Rules with UFW
 
 ```bash
-ufw default deny incoming
-ufw default allow outgoing
-ufw allow 22/tcp comment 'SSH temporary'
-ufw allow 49222/tcp comment 'SSH new port'
-ufw allow 80/tcp comment 'HTTP'
-ufw allow 443/tcp comment 'HTTPS'
-ufw enable
-ufw status verbose
+ufw default deny incoming                     # Blocks all incoming traffic by default for security
+ufw default allow outgoing                     # Allows all outgoing traffic from the VPS
+ufw allow 22/tcp comment 'SSH temporary'      # Temporarily allows SSH on port 22 for initial access
+ufw allow 49222/tcp comment 'SSH new port'    # Opens your preferred SSH port for secure remote access
+ufw allow 80/tcp comment 'HTTP'               # Allows web traffic on port 80
+ufw allow 443/tcp comment 'HTTPS'             # Allows secure web traffic on port 443
+ufw enable                                     # Activates UFW with the configured rules
+ufw status verbose                             # Shows detailed status of active firewall rules
 ```
-#### Change SSH port safely
-* Backup the main sshd_config with a timestamp for quick rollback in case of mistakes.
-* Use a drop-in configuration file instead of editing the main file:
-> reduces conflicts with package updates and keeps changes modular.
-* Editing manually allows you to apply hardening directives safely.
+# Change SSH port safely
 
 ```bash
-cp -a /etc/ssh/sshd_config /root/sshd_config.backup.$(date +%F_%H%M%S)
-nano /etc/ssh/sshd_config.d/99-hardening.conf
+cp -a /etc/ssh/sshd_config /root/sshd_config.backup.$(date +%F_%H%M%S)  # Backup current SSH config before hardening
+nano /etc/ssh/sshd_config.d/99-hardening.conf                             # Edit SSH hardening settings (disable root, enforce keys, etc.)
 ```
 Add/update the below
 ```ini
@@ -286,18 +273,14 @@ ClientAliveCountMax 2
 
 ```
 
-Test SSH configuration syntax to prevent misconfigurations that could lock you out.
-* Check the exit code (0 = success) to confirm the syntax is valid.
-* Reload SSH service to apply changes without disconnecting active sessions.
-* Verify SSH daemon is listening on the expected ports.
-* Test key-based login on the new SSH port to ensure remote access works as intended.
+# Test and Apply SSH Hardening Changes
 
 ```bash
-sshd -t
-echo $?  # Expected output: 0 (success)
-systemctl reload ssh
-ss -tulpn | grep sshd
-ssh -p 49222 -i $env:USERPROFILE\.ssh\ekar_vps_ed25519 debian@<YOUR_VPS_IP>
+sshd -t                                               # Check SSH config syntax for errors
+echo $?                                               # Confirms test result (0 = no errors)
+systemctl reload ssh                                  # Reload SSH service to apply new config
+ss -tulpn | grep sshd                                 # Verifies SSH service is listening on the expected port
+ssh -p 49222 -i $env:USERPROFILE\.ssh\ekar_vps_ed25519 debian@<YOUR_VPS_IP>  # Tests key-based login on new SSH port
 ```
 
 If the new port works, remove port 22.
@@ -308,67 +291,61 @@ nano /etc/ssh/sshd_config.d/99-hardening.conf
 remove port 22 and save 
 
 ```ini
-Port 22
+Port 22 #Remove this line
 ```
 
-check ssh syntax and reload
+# Validate and Reload SSH Configuration
 
 ```bash
-sshd -t
-systemctl reload ssh
+sshd -t                       # Tests SSH config syntax for errors before applying changes
+systemctl reload ssh           # Reloads SSH service to apply any validated configuration updates
 ```
-remove firewall allow for 22
+# Remove Temporary SSH Rule for Port 22 and Verify Firewall
 
 ```bash
-ufw delete allow 22/tcp
-ufw status verbose
+ufw delete allow 22/tcp       # Removes temporary SSH access on port 22 after switching to new port
+ufw status verbose            # Displays detailed status of current firewall rules to confirm changes
+
 ```
 
-### Fail2ban for SSH
-
-Enable fail2ban and Create an sshd jail override
+# Enable and Configure Fail2Ban for SSH
 
 ```bash
-systemctl enable --now fail2ban
-nano /etc/fail2ban/jail.d/sshd.local
+systemctl enable --now fail2ban         # Starts and enables Fail2Ban to block repeated failed login attempts
+nano /etc/fail2ban/jail.d/sshd.local   # Edit SSH jail to configure ban rules, max retries, and ignore trusted IPs
 ```
-
-copy the contents below to the file and save
 
 ```ini
-[sshd]
-enabled = true
-port = 49222
-backend = systemd
-maxretry = 5
-findtime = 10m
-bantime = 1h
-banaction = ufw
+[sshd]                  # SSH-specific jail configuration
+enabled = true           # Activates this jail
+port = 49222             # Monitored SSH port
+backend = systemd         # Uses systemd journal for log monitoring
+maxretry = 5             # Blocks IP after 5 failed attempts
+findtime = 10m           # Time window to count failed attempts
+bantime = 1h             # Duration of IP ban
+banaction = ufw          # Uses UFW to block offending IPs
+
 ```
 
-reload fail2ban
+# Restart and Verify Fail2Ban
 
 ```bash
-systemctl restart fail2ban
-fail2ban-client status
-fail2ban-client status sshd
+systemctl restart fail2ban         # Restarts Fail2Ban to apply new SSH jail configuration
+fail2ban-client status             # Shows overall Fail2Ban status and active jails
+fail2ban-client status sshd        # Displays detailed status of the SSH jail, including banned IPs
 ```
 
-### Automatic security updates
+# Configure Automatic Security Updates
 
-Enable auto-upgrades
 ```bash
-sudo dpkg-reconfigure --priority=low unattended-upgrades
+sudo dpkg-reconfigure --priority=low unattended-upgrades  # Enables automatic installation of security updates for the VPS
+sudo cat /etc/apt/apt.conf.d/20auto-upgrades  # Displays auto-update settings to ensure security updates are enabled
 ```
 
-Confirm the “auto-upgrades” config file exists and is enabled
-```bash
-sudo cat /etc/apt/apt.conf.d/20auto-upgrades
-```
-Make sure it only installs what we want
+# Edit Unattended-Upgrades Configuration
 
 ```bash
-sudo nano /etc/apt/apt.conf.d/50unattended-upgrades
+sudo nano /etc/apt/apt.conf.d/50unattended-upgrades  # Configure which packages receive automatic security updates
 ```
 
 Optional (recommended): enable automatic removal of unused deps
@@ -379,168 +356,175 @@ Unattended-Upgrade::Remove-New-Unused-Dependencies "true";
 Unattended-Upgrade::Automatic-Reboot "true";
 Unattended-Upgrade::Automatic-Reboot-Time "04:30";
 ```
-Verify systemd timers that run apt jobs
+# Verify Automatic Update Timers
 ```bash
-systemctl list-timers --all | grep -E 'apt-daily|apt-daily-upgrade' || true
-systemctl status apt-daily.timer apt-daily-upgrade.timer --no-pager
+systemctl list-timers --all | grep -E 'apt-daily|apt-daily-upgrade' || true  # Lists all scheduled APT update timers to confirm automatic updates
+systemctl status apt-daily.timer apt-daily-upgrade.timer --no-pager   # Shows detailed status of APT daily update and upgrade timers
 ```
-Dry-run a security update (no changes, just verification)
+# Test Unattended-Upgrades (Dry Run)
 ```bash
-sudo unattended-upgrade --dry-run --debug
+sudo unattended-upgrade --dry-run --debug  # Simulates automatic upgrades and shows detailed debug info without applying changes
 ```
-### Baseline kernel/network hardening
+# Configure Kernel Hardening with sysctl
 
 ```bash
-sudo nano /etc/sysctl.d/99-hardening.conf
+sudo nano /etc/sysctl.d/99-hardening.conf  # Edit kernel parameters to improve network and system security
 ```
 
 ```ini
 # ---- Basic network hardening (safe defaults for servers) ----
+# Disable IPv4 packet forwarding to prevent the server from acting as a router
 net.ipv4.ip_forward = 0
+# Disable IPv6 packet forwarding to prevent the server from routing IPv6 packets
 net.ipv6.conf.all.forwarding = 0
-
-# Disable ICMP redirects and source routing
+# Do not accept ICMP redirects on all IPv4 interfaces
 net.ipv4.conf.all.accept_redirects = 0
+# Do not accept ICMP redirects on default IPv4 interface
 net.ipv4.conf.default.accept_redirects = 0
+# Do not accept ICMP redirects on all IPv6 interfaces
 net.ipv6.conf.all.accept_redirects = 0
+# Do not accept ICMP redirects on default IPv6 interface
 net.ipv6.conf.default.accept_redirects = 0
-
+# Do not send ICMP redirects on all IPv4 interfaces
 net.ipv4.conf.all.send_redirects = 0
+# Do not send ICMP redirects on default IPv4 interface
 net.ipv4.conf.default.send_redirects = 0
-
+# Do not accept source-routed packets on all IPv4 interfaces
 net.ipv4.conf.all.accept_source_route = 0
+# Do not accept source-routed packets on default IPv4 interface
 net.ipv4.conf.default.accept_source_route = 0
+# Do not accept source-routed packets on all IPv6 interfaces
 net.ipv6.conf.all.accept_source_route = 0
+# Do not accept source-routed packets on default IPv6 interface
 net.ipv6.conf.default.accept_source_route = 0
-
-# Log suspicious packets
+# Log packets with impossible addresses ("martians") on all IPv4 interfaces
 net.ipv4.conf.all.log_martians = 1
+# Log packets with impossible addresses ("martians") on default IPv4 interface
 net.ipv4.conf.default.log_martians = 1
-
-# Enable SYN cookies (basic DoS resilience)
+# Enable TCP SYN cookies to protect against SYN flood attacks
 net.ipv4.tcp_syncookies = 1
-
-# Ignore broadcast pings
+# Ignore broadcast ICMP echo requests to prevent smurf attacks
 net.ipv4.icmp_echo_ignore_broadcasts = 1
 
 ```
 
-Apply sysctl changes immediately
+# Apply All sysctl Configurations
 
 ```bash
-sudo sysctl --system
+sudo sysctl --system  # Loads and applies all sysctl settings from /etc/sysctl.d/ and related files
 ```
 
-Confirm a few key values took effect
+# Verify Key sysctl Network Settings
 
 ```bash
-sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.tcp_syncookies
+sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.tcp_syncookies  # Displays current values of important network hardening settings to confirm they are applied
 ```
 # Website Setup
 
 
-### Install and harden Nginx
+# Install and Harden Nginx Web Server
 
 ```bash
-sudo apt update
-sudo apt -y install nginx
-```
-Start and enable Nginx
-```bash
-sudo systemctl enable --now nginx
-sudo systemctl status nginx --no-pager
-```
-Confirm what’s publicly listening
-```bash
-sudo ss -tulpn | grep -E 'nginx|:80|:443' || true
-```
-Turn off version leakage
-```bash
-sudo nano /etc/nginx/conf.d/00-hardening.conf
+sudo apt -y install nginx                                  # Installs Nginx web server for hosting sites
+sudo systemctl enable --now nginx                          # Starts Nginx and enables it to run on boot
+sudo systemctl status nginx --no-pager                     # Verifies Nginx is active and running
+sudo ss -tulpn | grep -E 'nginx|:80|:443' || true         # Confirms Nginx is listening on HTTP/HTTPS ports
+sudo nano /etc/nginx/conf.d/00-hardening.conf              # Edit Nginx hardening config (security headers, TLS, limits)
 ```
 
 ```ini
+# Hides Nginx version in HTTP headers to reduce information disclosure
 server_tokens off;
 ```
+# Configure Nginx Security Headers
 
-Create reusable security headers snippet
 ```bash
-sudo nano /etc/nginx/snippets/security-headers.conf
+sudo nano /etc/nginx/snippets/security-headers.conf  # Create/edit security headers snippet to improve HTTP security
 ```
 
 ```ini
+# Prevent browsers from MIME-sniffing the content
 add_header X-Content-Type-Options "nosniff" always;
+# Prevent the site from being framed to avoid clickjacking
 add_header X-Frame-Options "SAMEORIGIN" always;
+# Control referrer information sent to other sites
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+# Restrict access to browser features like camera, microphone, geolocation
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 ```
 
-### Prepare nodejs environment
+# Prepare VPS for Node.js Web Application
 
 ```bash
-sudo mkdir -p /var/www/ekar
-apt update && apt upgrade -y
-apt install -y git build-essential curl unzip
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs
-node -v && npm -v
-id web 2>/dev/null || adduser --system --group --home /var/www/ekar web
-chown -R web:web /var/www/ekar
-sudo -u web rm -rf /var/www/ekar/.next
-chmod -R u+rwX /var/www/ekar
+sudo mkdir -p /var/www/ekar                       # Create application directory for the Node.js app
+apt update && apt upgrade -y                       # Update package lists and upgrade all packages
+apt install -y git build-essential curl unzip     # Install tools needed for building and managing apps
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -  # Add Node.js 22.x repository
+sudo apt install -y nodejs                         # Install Node.js runtime
+node -v && npm -v                                  # Verify Node.js and npm installation
+id web 2>/dev/null || adduser --system --group --home /var/www/ekar web  # Create a dedicated system user 'web' for running the app
+chown -R web:web /var/www/ekar                     # Set ownership of app directory to 'web' user
+sudo -u web rm -rf /var/www/ekar/.next             # Remove any existing build directory safely as 'web' user
+chmod -R u+rwX /var/www/ekar                       # Set correct permissions for app directory (user read/write/execute)
 ```
 
-copy ekar files to /var/www/ekar
+# copy ekar files to /var/www/ekar
 
 
+# Build Node.js App and Configure Systemd Service
 
 ```bash
-sudo -u web -H npm ci
-sudo -u web -H npm run build
-nano /etc/systemd/system/ekar.service
+sudo -u web -H npm ci                   # Install exact dependencies from package-lock.json as 'web' user
+sudo -u web -H npm run build            # Build the Node.js application as 'web' user
+nano /etc/systemd/system/ekar.service   # Create systemd service to manage the Node.js app automatically
 ```
+
 ```ini
 [Unit]
-Description=Ekar Next.js App
-After=network.target
+Description=Ekar Next.js App                 # Service description
+After=network.target                         # Start after network is available
 
 [Service]
-Type=simple
-WorkingDirectory=/var/www/ekar
-User=web
-Group=web
-Environment=NODE_ENV=production
-Environment=PORT=3000
-Environment=PATH=/usr/local/bin:/usr/bin:/bin
-ExecStart=/usr/bin/npm run start --silent
-Restart=on-failure
-RestartSec=3
-KillSignal=SIGINT
-TimeoutStopSec=10
-SyslogIdentifier=ekar
+Type=simple                                  # Simple service type for Node.js app
+WorkingDirectory=/var/www/ekar               # Directory where the app runs
+User=web                                     # Run as dedicated 'web' user
+Group=web                                    # Run as 'web' group
+Environment=NODE_ENV=production              # Set production environment
+Environment=PORT=3000                        # Define app port
+Environment=PATH=/usr/local/bin:/usr/bin:/bin # Ensure proper PATH for binaries
+ExecStart=/usr/bin/npm run start --silent    # Command to start the app
+Restart=on-failure                           # Restart on crash
+RestartSec=3                                 # Wait 3 seconds before restarting
+KillSignal=SIGINT                             # Gracefully stop the app
+TimeoutStopSec=10                            # Timeout for stopping service
+SyslogIdentifier=ekar                        # Logs identifier in syslog
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target                   # Enable service to start at boot
+
 ```
 
+# Enable and Verify Node.js App Service
 ```bash
-systemctl daemon-reload
-systemctl enable --now ekar
-systemctl status ekar --no-pager
-curl -I http://127.0.0.1:3000/
-
+systemctl daemon-reload              # Reload systemd to recognize the new ekar.service
+systemctl enable --now ekar          # Enable and start the ekar service immediately
+systemctl status ekar --no-pager     # Verify the ekar service is running without paging output
+curl -I http://127.0.0.1:3000/      # Check HTTP headers from the local Node.js app to confirm it's serving
 ```
 
-copy certs /etc/ssl/certs/ 
-copy keys /etc/ssl/private/
+# Place SSL/TLS Certificates and Keys
+* copy .crt /etc/ssl/certs/ 
+* copy .key /etc/ssl/private/
 
+# Secure SSL/TLS Files and Configure Nginx Site
 ```bash
-chown root:root /etc/ssl/certs/ekarhomeimprovement.crt
-chown root:root /etc/ssl/private/ekarhomeimprovement.key
-chmod 644 /etc/ssl/certs/ekarhomeimprovement.crt
-chmod 600 /etc/ssl/private/ekarhomeimprovement.key
-nano /etc/nginx/sites-available/ekar
+chown root:root /etc/ssl/certs/ekarhomeimprovement.crt       # Set certificate ownership to root for security
+chown root:root /etc/ssl/private/ekarhomeimprovement.key    # Set private key ownership to root to restrict access
+chmod 644 /etc/ssl/certs/ekarhomeimprovement.crt            # Readable by all, writable only by root
+chmod 600 /etc/ssl/private/ekarhomeimprovement.key          # Read/write only by root to protect key
+nano /etc/nginx/sites-available/ekar                        # Edit Nginx site config to enable SSL and link cert/key
 ```
+
 ```ini
 # ============================================================
 # GeoIP2: Country (US) allow
@@ -775,33 +759,91 @@ server {
 }
 ```
 
+# Nginx Site Setup
 
 ```bash
-ln -sf /etc/nginx/sites-available/ekar /etc/nginx/sites-enabled/ekar
-[ -f /etc/nginx/sites-enabled/default ] && rm /etc/nginx/sites-enabled/default
-apt -y install ufw
-ufw allow OpenSSH
-ufw allow "Nginx Full"
-ufw --force enable
-ufw status
-sudo apt install -y postgresql postgresql-contrib
-ALTER USER postgres WITH PASSWORD 'Rayan1991';
-ALTER USER web WITH PASSWORD 'Ekar2025';
-sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d admin.ekarhomeimprovement.com --redirect -m [email](mailto:email) --agree-tos -n
-systemctl status certbot.timer
-sudo certbot renew --dry-run
-sudo apt install -y libnginx-mod-http-geoip2 geoipupdate mmdb-bin
-copy from main branch /etc/GeoIP.conf
-sudo mkdir -p /usr/share/GeoIP
-sudo geoipupdate -v
-ls -lh /usr/share/GeoIP/GeoLite2-City.mmdb
-mmdblookup --file /usr/share/GeoIP/GeoLite2-City.mmdb --ip 8.8.8.8 country iso_code
-grep -R "geoip2_module" /etc/nginx/modules-enabled /etc/nginx/nginx.conf || true
-load_module modules/ngx_http_geoip2_module.so;
-cd /var/www/ekar
-node scripts/provision-user.js --email [***](mailto:***) --role *** --password "***"
-sudo journalctl -u ekar.service -e -f
-node scripts/provision-user.js --email [a@b.com](mailto:a@b.com) --role *** --password "***"
-psql -U web -d ekar -f database_init/init.sql
+ln -sf /etc/nginx/sites-available/ekar /etc/nginx/sites-enabled/ekar # Enable ekar site by linking it to sites-enabled
+[ -f /etc/nginx/sites-enabled/default ] && rm /etc/nginx/sites-enabled/default  # Remove default Nginx site to avoid conflicts
+
 ```
+
+# PostgreSQL Setup
+
+```bash
+sudo apt install -y postgresql postgresql-contrib          # Install PostgreSQL server and contrib modules
+sudo -i -u postgres # Switch to the postgres system user
+psql # Open the PostgreSQL interactive shell
+# Inside the psql shell, run the password commands
+ALTER USER postgres WITH PASSWORD '*****';
+ALTER USER web WITH PASSWORD '*****';
+\q # Exit the psql shell
+exit # Exit back to your normal user
+```
+# SSL Certificate Setup (for admin site)
+
+```bash
+sudo apt install -y certbot python3-certbot-nginx         # Install Certbot for Nginx SSL management
+sudo certbot --nginx -d admin.ekarhomeimprovement.com --redirect -m [email](mailto:email) --agree-tos -n  # Automatically request and install SSL certificate with redirect
+systemctl status certbot.timer                             # Verify Certbot auto-renewal timer is active
+sudo certbot renew --dry-run                               # Test automatic renewal without making changes
+```
+
+# Nginx GeoIP Setup
+```bash
+sudo apt install -y libnginx-mod-http-geoip2 geoipupdate mmdb-bin  
+
+sudo nano /etc/GeoIP.conf
+```
+
+```ini
+# Please see https://dev.maxmind.com/geoip/updating-databases?lang=en for
+# instructions on setting up geoipupdate, including information on how to
+# download a pre-filled GeoIP.conf file.
+
+# Replace YOUR_ACCOUNT_ID_HERE and YOUR_LICENSE_KEY_HERE with an active account
+# ID and license key combination associated with your MaxMind account. These
+# are available from https://www.maxmind.com/en/my_license_key.
+# AccountID YOUR_ACCOUNT_ID_HERE
+# LicenseKey YOUR_LICENSE_KEY_HERE
+
+# Enter the edition IDs of the databases you would like to update.
+# Multiple edition IDs are separated by spaces.
+#
+# Include one or more of the following edition IDs:
+# * GeoLite2-ASN - GeoLite 2 ASN
+# * GeoLite2-City - GeoLite 2 City
+# * GeoLite2-Country - GeoLite2 Country
+AccountID *******
+LicenseKey *******
+EditionIDs GeoLite2-Country GeoLite2-City 
+DatabaseDirectory /usr/share/GeoIP
+```
+
+```bash
+sudo mkdir -p /usr/share/GeoIP                             # Create directory for GeoIP databases
+sudo geoipupdate -v                                        # Download latest GeoIP databases
+ls -lh /usr/share/GeoIP/GeoLite2-City.mmdb                # Verify GeoIP database file exists
+mmdblookup --file /usr/share/GeoIP/GeoLite2-City.mmdb --ip 8.8.8.8 country iso_code  
+# Test GeoIP database lookup
+grep -R "geoip2_module" /etc/nginx/modules-enabled /etc/nginx/nginx.conf || true  
+# Check if GeoIP2 module is already loaded
+load_module modules/ngx_http_geoip2_module.so; # Load GeoIP2 Nginx module
+```
+
+# Node.js App User Provisioning
+
+```bash
+cd /var/www/ekar                                         # Navigate to app directory
+node scripts/provision-user.js --email [***](mailto:***) --role *** --password "***"  
+# Provision initial user via script
+
+sudo journalctl -u ekar.service -e -f                    # View live logs of the Node.js service
+node scripts/provision-user.js --email [a@b.com](mailto:a@b.com) --role *** --password "***"  
+# Provision additional user if needed
+```
+
+# Database Initialization
+
+psql -U web -d ekar -f database_init/init.sql           # Initialize app database with schema and seed data
+
+
