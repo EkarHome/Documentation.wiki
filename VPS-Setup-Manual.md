@@ -620,8 +620,8 @@ curl -I http://127.0.0.1:3000/
 
 ```
 
-copy certs /etc/ssl/certs/ from main branch
-copy keys /etc/ssl/private/ from main branch
+copy certs /etc/ssl/certs/ 
+copy keys /etc/ssl/private/
 
 ```bash
 chown root:root /etc/ssl/certs/ekarhomeimprovement.crt
@@ -877,7 +877,7 @@ sudo apt install -y postgresql postgresql-contrib
 ALTER USER postgres WITH PASSWORD 'Rayan1991';
 ALTER USER web WITH PASSWORD 'Ekar2025';
 sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d admin.ekarhomeimprovement.com --redirect -m [info@ekarhomeimprovement.com](mailto:info@ekarhomeimprovement.com) --agree-tos -n
+sudo certbot --nginx -d admin.ekarhomeimprovement.com --redirect -m [email](mailto:email) --agree-tos -n
 systemctl status certbot.timer
 sudo certbot renew --dry-run
 sudo apt install -y libnginx-mod-http-geoip2 geoipupdate mmdb-bin
