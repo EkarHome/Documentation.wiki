@@ -1,80 +1,63 @@
-### System verification and updates:
-* Show OS release details: confirm correct distro/version for proper hardening.
-* Show kernel + architecture: ensures modern kernel and patched system after upgrades.
-* Refresh APT package lists: required to reliably install latest security fixes.
-* Full upgrade: closes known vulnerabilities; full-upgrade handles dependencies.
-* Remove unused packages: reduces attack surface and removes leftover configs.
-* Clean old cached packages: keeps system tidy, reduces errors, minor security benefit.
+# System verification and updates:
 
 ```bash
-cat /etc/os-release
-uname -a
-apt update
-apt -y full-upgrade
-apt -y autoremove --purge
-apt -y autoclean
-reboot
+cat /etc/os-release   # Shows OS version to ensure correct security updates and hardening steps
+uname -a              # Displays kernel info to verify version and check for security patch needs
+apt update            # Updates package lists so the system can install the latest security fixes
+apt -y full-upgrade   # Installs all updates, patching vulnerabilities including kernel updates
+apt -y autoremove --purge  # Removes unused packages to reduce attack surface and leftover configs
+apt -y autoclean      # Deletes cached packages to prevent use of outdated or vulnerable files
+reboot                # Reboots system to activate kernel and critical security updates
+
 ```
-### Timezone and time synchronization:
-* Set timezone: correct timestamps matter for auditing, incident response, fail2ban bans, log correlation, and forensics.
-* Verify time + NTP status: accurate time prevents messy logs and helps security tools work correctly; wrong time can break TLS validation and monitoring.
-* Check time sync service: consistent time helps log integrity, alerting, certificate validation, and troubleshooting authentication/security issues.
-
+# Timezone and time synchronization:
 
 ```bash
-sudo timedatectl set-timezone America/New_York
-timedatectl
-systemctl status systemd-timesyncd --no-pager
+sudo timedatectl set-timezone America/New_York  # Sets correct timezone for accurate logs and security event correlation
+timedatectl                                   # Verifies system time and timezone for reliable auditing
+systemctl status systemd-timesyncd --no-pager  # Confirms time sync service is active to prevent time-based attacks
 ```
-### Security & system tools installation (all in one command):
-* sudo: allows least-privilege admin usage and audit trails via logs.
-* curl & wget: fetch files from trusted sources; verify TLS/certs.
-* ca-certificates: enables proper HTTPS/TLS verification.
-* gnupg2: verify signed packages/repositories; prevents tampered installs.
-* lsb-release: detects correct distro/version to avoid wrong commands.
-* ufw: firewall to allow only required ports, block others.
-* fail2ban: protects against brute-force attacks (e.g., SSH).
-* unattended-upgrades: automatically applies security updates.
-* apt-listchanges: shows important package updates and security changes.
-* vim-tiny & nano: reliable editors for safe config changes.
-* less: safely view long files/logs.
-* htop: monitor processes and spot suspicious activity.
-* iotop: detect abnormal disk writes (malware/ransomware).
-* iftop: monitor network traffic, detect unexpected connections.
-* iproute2: modern networking tools for routes, interfaces, sockets.
-* dnsutils: verify DNS and troubleshoot domain resolution issues.
-* lsof: check which process is using files/ports.
-* psmisc: process management tools (pstree, killall, fuser).
-* rsyslog: centralize and strengthen logging.
-* logrotate: rotate logs to prevent disk exhaustion.
-* openssh-server: remote administration; requires hardening post-install.
+# Security & system tools installation:
 
 ```bash
-apt -y install sudo curl wget ca-certificates gnupg2 lsb-release ufw fail2ban \
-unattended-upgrades apt-listchanges vim-tiny nano less htop iotop iftop iproute2 \
-dnsutils lsof psmisc rsyslog logrotate openssh-server
+apt -y install sudo                 # Enables controlled privilege escalation instead of root login
+apt -y install curl                 # Secure data transfers for fetching updates and security tools
+apt -y install wget                 # Reliable file downloads from trusted sources
+apt -y install ca-certificates      # Ensures TLS certificates are trusted for secure connections
+apt -y install gnupg2               # Verifies package signatures to prevent tampered installs
+apt -y install lsb-release          # Identifies OS version for compatibility and secure repos
+apt -y install ufw                  # Simplifies firewall management to restrict network access
+apt -y install fail2ban             # Blocks brute-force attacks by banning abusive IPs
+apt -y install unattended-upgrades  # Automatically applies critical security updates
+apt -y install apt-listchanges      # Alerts on important changes during package upgrades
+apt -y install vim-tiny              # Secure CLI text editor for system configuration
+apt -y install nano                 # Simple editor for safely editing config files
+apt -y install less                 # Safely views logs without modifying files
+apt -y install htop                 # Monitors processes to detect suspicious activity
+apt -y install iotop                # Tracks disk I/O to spot abnormal behavior
+apt -y install iftop                # Monitors network traffic for unexpected connections
+apt -y install iproute2             # Manages networking securely and replaces legacy tools
+apt -y install dnsutils             # Diagnoses DNS issues and detects hijacking
+apt -y install lsof                 # Lists open files to identify hidden or malicious processes
+apt -y install psmisc               # Manages processes to investigate suspicious services
+apt -y install rsyslog              # Centralizes logging for auditing and incident response
+apt -y install logrotate            # Prevents log overflow and preserves audit history
+apt -y install openssh-server       # Enables secure remote access using encrypted SSH
+
 ```
-### SSH service and exposure checks:
-* Enable and start SSH: makes remote access reliable; ensure firewall rules and SSH hardening are applied to reduce attack exposure.
-* Check SSH status: verify it’s running correctly and not failing due to config errors.
-* List listening ports + owning processes: confirms what’s actually exposed to the network; aim for the smallest possible list (usually just SSH + web ports).
+# SSH service and exposure checks:
 
 ```bash
-systemctl enable --now ssh
-systemctl status ssh --no-pager
-ss -tulpn
+systemctl enable --now ssh      # Enables and starts SSH for secure, encrypted remote access
+systemctl status ssh --no-pager # Verifies SSH service is running and not in an error state
+ss -tulpn                      # Lists listening ports to detect unexpected or exposed services
 ```
 
-### Disable LLMNR / mDNS (remove port 5355 exposure)
-* Create a full backup of /etc/systemd/resolved.conf before making changes.
-> * The -a flag preserves permissions, ownership, and timestamps for safe restoration.
-> * Appends today’s date (YYYY-MM-DD) so multiple backups can be kept.
-* Open the config file in an editor to make persistent DNS resolver changes.
-* Security note: editing directly works, but a drop-in file is usually cleaner/safer long-term.
+# Disable LLMNR / mDNS (remove port 5355 exposure)
 
 ```bash
-cp -a /etc/systemd/resolved.conf /etc/systemd/resolved.conf.bak.$(date +%F)
-nano /etc/systemd/resolved.conf
+cp -a /etc/systemd/resolved.conf /etc/systemd/resolved.conf.bak.$(date +%F)  # Backs up config to allow safe rollback after changes
+nano /etc/systemd/resolved.conf                                             # Edits DNS config to harden name resolution and prevent leaks
 ```
 add/update these values in the file:
 
@@ -99,111 +82,56 @@ systemctl status systemd-resolved --no-pager
 
 ```
 
-### Monarx agent removal and verification:
-* Stop the Monarx agent service immediately: halts its daemon and any active monitoring/network activity.
-* Disable the Monarx agent from starting on boot: prevents persistence after reboot.
-* Purge Monarx packages and configs: removes service configs, unit files, and package-owned settings.
-* Remove unused dependencies installed only for Monarx: reduces attack surface.
-* Clean old cached .deb packages: reduces clutter, minor security hygiene.
-* Check for remaining Monarx processes: verifies the agent truly stopped.
-* Inspect systemd unit status: confirms whether service is gone/disabled or if another supervisor manages it.
-* Confirm no Monarx-related ports are listening: ensures no local/remote listeners remain.
-* List extra APT repository files: third-party repos can reintroduce packages (supply-chain risk).
-* Search APT sources for Monarx repo entries: ensures no repository is left behind.
-* Remove Monarx repository file if it exists: prevents future package fetches.
-* Refresh APT package index: ensures package lists reflect only trusted repositories.
-* Confirm no Monarx packages remain installed: double-verifies complete removal.
-* Double-check for running processes and listening ports: final validation step.
-* List human users (UID >= 1000) excluding 'nobody': detect suspicious/unauthorized accounts.
 
+# Non-root admin user creation and SSH directory setup:
 
 ```bash
-systemctl stop monarx-agent
-systemctl disable monarx-agent
-apt -y purge monarx-agent monarx-protect monarx-protect-autodetect
-apt -y autoremove --purge
-apt -y autoclean
-pgrep -a monarx || echo "OK: no monarx processes running"
-systemctl status monarx-agent --no-pager
-ss -tulpn | grep -E 'monarx|:1721|:65529' || echo "OK: no monarx ports are listening"
-ls -al /etc/apt/sources.list.d/
-grep -R "monarx" -n /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || echo "OK: no monarx apt entries found"
-rm -f /etc/apt/sources.list.d/monarx.list
-apt update
-dpkg -l | grep -i monarx || echo "OK: no monarx packages installed"
-pgrep -a monarx || echo "OK: no monarx processes running"
-ss -tulpn | grep -Ei 'monarx|:1721|:65529' || echo "OK: no monarx ports listening"
-awk -F: '($3>=1000)&&($1!="nobody"){print $1" uid="$3" home="$6" shell="$7}' /etc/passwd
+EUSER=[add new user here]   # Defines a non-root user to reduce direct root access
+whoami                     # Confirms current user to avoid unsafe account changes
+adduser $EUSER             # Creates a new user for safer, auditable system access
+usermod -aG sudo $EUSER    # Grants admin rights while keeping root login restricted
+id $EUSER                  # Verifies user groups to confirm correct privilege assignment
 ```
 
-### SSH
-#### Non-root admin user creation and SSH directory setup:
-* Confirm you are root on the VPS: avoids permission issues and prevents half-applied configuration changes.
-* Create a dedicated non-root admin user and set a strong password: enforces least-privilege and reduces risk vs logging in as root.
-* Add the user to the sudo group: allows administration without using root directly and provides audit logs.
-* Verify group membership: confirms the user can administer before root login is disabled.
-* Create the user's .ssh directory with proper permissions: ensures secure key storage for SSH.
+# On Windows: Generate a Secure SSH Key Pair (Ed25519)
 
-
-```bash
-EUSER=[add new user here]
-whoami
-adduser $EUSER
-usermod -aG sudo $EUSER
-id $EUSER
-```
-**On your laptop**
-* Generate a modern Ed25519 keypair with stronger KDF rounds (-a 64) to protect the private key at rest.
-> * Security: key-based auth is far more resistant to brute-force than passwords.
-* Print the public key so you can copy it to the server.
-> * Security: you ONLY share the .pub key—never the private key.
-install -d -m 700 -o $EUSER -g $EUSER /home/$EUSER/.ssh
 ```powershell
-ssh-keygen -t ed25519 -a 64 -f $env:USERPROFILE\.ssh\[filename] -C "[uname]@ekar"
-type $env:USERPROFILE\.ssh\[filename].pub
+ssh-keygen -t ed25519 -a 64 -f $env:USERPROFILE\.ssh\[filename] -C "[uname]@ekar"  # Creates a strong SSH key to replace passwords
+type $env:USERPROFILE\.ssh\[filename].pub                                       # Displays public key for safe server authorization
 ```
-**On your vps**
-* Ensures the .ssh directory exists so SSH recognizes the user's keys.
-* Sets the correct permissions on the directory (700) to prevent other users from accessing it.
-* Creates the authorized_keys file where allowed public keys are stored.
-* Sets file permissions (600) to prevent tampering or disclosure; SSH requires secure permissions.
-* Ensures the directory and file are owned by the correct user to prevent privilege confusion and SSH refusing the key.
+
+# Secure SSH Access for the New User
 
 ```bash
-install -d -m 700 -o $EUSER -g $EUSER /home/$EUSER/.ssh
-touch /home/$EUSER/.ssh/authorized_keys
-chmod 600 /home/$EUSER/.ssh/authorized_keys
-chown -R $EUSER:$EUSER /home/$EUSER/.ssh
-nano /home/$EUSER/.ssh/authorized_keys
+install -d -m 700 -o $EUSER -g $EUSER /home/$EUSER/.ssh  # Creates secure SSH directory with strict permissions
+touch /home/$EUSER/.ssh/authorized_keys                 # Creates file to store allowed public SSH keys
+chown -R $EUSER:$EUSER /home/$EUSER/.ssh                # Ensures correct ownership to avoid SSH permission errors
+chmod 700 /home/$EUSER/.ssh                             # Ensures only the user can access .ssh to prevent unauthorized access
+chmod 600 /home/$EUSER/.ssh/authorized_keys             # Restricts key file access to prevent unauthorized reading
+nano /home/$EUSER/.ssh/authorized_keys                  # Adds public keys to enable key-based SSH login
 ```
-add the key generated on your laptop and save
+**add the key generated on your laptop and save**
 
-* Re-apply ownership and permissions as a sanity check.
-> Security: avoids “bad ownership or modes” errors and prevents accidentally open perms.
+Re-apply ownership and permissions as a sanity check.
+
 ```bash
-chown -R $EUSER:$EUSER /home/$EUSER/.ssh
-chmod 700 /home/$EUSER/.ssh
-chmod 600 /home/$EUSER/.ssh/authorized_keys
+chown -R $EUSER:$EUSER /home/$EUSER/.ssh                # Ensures correct ownership to avoid SSH permission errors
+chmod 700 /home/$EUSER/.ssh                             # Ensures only the user can access .ssh to prevent unauthorized access
+chmod 600 /home/$EUSER/.ssh/authorized_keys             # Restricts key file access to prevent unauthorized reading
 ```
-* Remove old host key entry for the IP.
-> Security: prevents connecting while your laptop still distrusts the server; use this after rebuild/reinstall.
-* Test SSH login using your key.
-> Security: ALWAYS confirm key login works in a NEW session before disabling password/root login.
+## Test SSH login using your key.
 ```powershell
-ssh-keygen -R $YOUR_VPS_IP
-ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes ADMIN_USER@YOUR_VPS_IP
+ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes ADMIN_USER@YOUR_VPS_IP  # Securely connects using a specific SSH key, ignoring other keys
 ```
-
-* Backup the main sshd_config with a timestamp to allow fast rollback if you lock yourself out.
-* Confirm that backups exist to verify safety before making changes.
-* Use a drop-in configuration file instead of editing the main sshd_config: reduces conflicts with package updates and cloud-init defaults, and keeps changes modular.
+# Backup and Harden SSH Configuration
 
 ```bash
-cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.bak.$(date +%F_%H%M%S)
-ls -al /etc/ssh/sshd_config*
-nano /etc/ssh/sshd_config.d/99-hardening.conf
+cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.bak.$(date +%F_%H%M%S)  # Backup SSH config before changes for safe rollback
+ls -al /etc/ssh/sshd_config*                                             # Lists SSH config files to verify backups exist
+nano /etc/ssh/sshd_config.d/99-hardening.conf                             # Edits SSH hardening settings (disable root login, enforce keys, etc.)
 ```
-copy the contents below to the file and save
+
+**copy the contents below to the file and save**
 
 ```ini
 # =========================
@@ -257,60 +185,43 @@ ClientAliveCountMax 2
 LogLevel VERBOSE
 ```
 
-Checking cloud-init’s SSH override file.
-> Security: cloud-init can re-enable password auth; you MUST ensure it’s not undoing your hardening.
+# Review Cloud-Init SSH Configuration
 
 ```bash
-nano /etc/ssh/sshd_config.d/50-cloud-init.conf
+nano /etc/ssh/sshd_config.d/50-cloud-init.conf  # Edits default cloud-init SSH settings to ensure secure defaults
 ```
-Ensure password auth is disabled there too.
-> Security: avoids cloud-init overriding your drop-in in some setups.
 
 ```ini
 PasswordAuthentication no
 ```
-* Search all SSH config files for any 'PasswordAuthentication' directives:
-> ensures you know the effective source of truth and detect conflicts/duplicates.
-* Configure cloud-init to disable SSH password authentication:
-> prevents cloud-init from re-enabling password logins on reboot or provisioning events.
 
+# Disable SSH Password Authentication
 ```bash
-grep -Rni 'PasswordAuthentication' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf
-nano /etc/cloud/cloud.cfg.d/99-disable-ssh-passwords.cfg
+grep -Rni 'PasswordAuthentication' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf  # Finds any password login settings
+nano /etc/cloud/cloud.cfg.d/99-disable-ssh-passwords.cfg                               # Configures cloud-init to disable SSH password login
 ```
-add/update the below in the file
 ```ini
 ssh_pwauth: false
 ```
 
-* Test the SSH configuration syntax before applying changes:
-> prevents pushing a broken config that could lock you out.
-* Expect 0 (success) from the test command.
-* Reload SSH service (safer than restart):
-> applies changes without killing existing SSH sessions.
-* Confirm SSH is healthy and running.
-* Show effective SSH settings:
-> ensures you know the actual runtime configuration for root login, password auth, keyboard-interactive auth, and allowed users.
+# Test and Apply SSH Hardening
 
 ```bash
-sshd -t
-echo $?  # Expected output: 0 (success)
-systemctl reload ssh
-systemctl status ssh --no-pager
-sshd -T | egrep -i 'permitrootlogin|passwordauthentication|kbdinteractiveauthentication|allowusers'
+sshd -t                                               # Checks SSH config syntax for errors before applying changes
+echo $?                                               # Confirms previous test succeeded (0 = no errors)
+systemctl reload ssh                                  # Reloads SSH service to apply new hardening settings
+systemctl status ssh --no-pager                       # Verifies SSH is active and running after changes
+sshd -T | egrep -i 'permitrootlogin|passwordauthentication|kbdinteractiveauthentication|allowusers'  # Shows key SSH hardening settings to confirm security
+
 
 ```
-**On your laptop**
-
-* Confirm that root login is blocked over SSH.
-* Confirm that password authentication is blocked for the admin user.
-* Confirm that key-based authentication works correctly for the created user.
-> Using -i with IdentitiesOnly ensures the specific key is used and no other keys interfere.
+# On Laptop:  Verify SSH Access Restrictions
 
 ```powershell
-ssh root@85.209.95.66 #should be blocked
-ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no USER@85.209.95.66 #should be blocked
-ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes USER@85.209.95.66
+ssh root@85.209.95.66                                           # Tests that root login is blocked (should fail)
+ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no USER@85.209.95.66 # Tests password-only login (should fail)
+ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes USER@85.209.95.66  # Tests key-based login for the new user (should succeed)
+
 ```
 
 ### Configuring UFW
