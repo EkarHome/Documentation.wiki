@@ -856,6 +856,196 @@ node scripts/provision-user.js --email [a@b.com](mailto:a@b.com) --role *** --pa
 
 # Database Initialization
 
+```bash
 psql -U web -d ekar -f database_init/init.sql           # Initialize app database with schema and seed data
+```
 
+# Setting up ekardeploy
+
+```bash
+sudo mkdir -p /var/www/ekar_upload
+sudo chown ekardeploy:ekardeploy /var/www/ekar_upload
+sudo chmod 700 /var/www/ekar_upload
+```
+
+# Setting up web
+
+```bash
+sudo mkdir -p /var/www/ekar # Create app folder if it doesn't exist
+id web 2>/dev/null || sudo adduser --system --group --home /var/www/ekar web # Create web user if not already created
+sudo chown -R web:web /var/www/ekar # Give ownership to web (important for service + builds)
+```
+
+# Deploy move (staging → live) without breaking permissions
+
+```bash
+sudo rsync -a --delete --chown=web:web /var/www/ekar_upload/ /var/www/ekar/
+```
+
+# Quick verification (make sure this piece is correct)
+
+```bash
+ls -ld /var/www/ekar /var/www/ekar_upload
+id ekardeploy
+id web
+```
+
+# Minimal permission model (recommended)
+
+```bash
+# Ensure folders exist
+sudo mkdir -p /var/www/ekar/public
+sudo mkdir -p /var/www/ekar/media   # only if you use /media alias
+
+# Keep entire app owned by web
+sudo chown -R web:web /var/www/ekar
+
+# Give nginx read-only to public + media
+sudo chgrp -R www-data /var/www/ekar/public /var/www/ekar/media 2>/dev/null || true
+sudo find /var/www/ekar/public /var/www/ekar/media -type d -exec chmod 750 {} \; 2>/dev/null || true
+sudo find /var/www/ekar/public /var/www/ekar/media -type f -exec chmod 640 {} \; 2>/dev/null || true
+```
+
+#  Quick tests (to confirm you won’t get 403 from static reads)
+```bash
+sudo -u www-data test -r /var/www/ekar/public/denied.html && echo "OK: nginx can read denied.html" || echo "FAIL: denied.html not readable"
+```
+if denied.html doesn't exist create it now
+
+```bash
+echo "<h1>Access denied</h1>" | sudo tee /var/www/ekar/public/denied.html >/dev/null
+sudo chown web:web /var/www/ekar/public/denied.html
+sudo chgrp www-data /var/www/ekar/public/denied.html
+sudo chmod 640 /var/www/ekar/public/denied.html
+```
+
+# Test media folder (only if you use /media/ alias)
+```bash
+sudo -u www-data test -x /var/www/ekar/media && echo "OK: nginx can traverse media/" || echo "FAIL: media/ not accessible"
+```
+
+# Confirm the service is running as web
+
+```bash
+systemctl cat ekar
+systemctl show -p User -p Group -p WorkingDirectory -p ExecStart ekar
+```
+you should see:
+
+* User=web
+* Group=web
+* WorkingDirectory=/var/www/ekar
+
+# Minimum permissions required for the service to work
+Run these checks:
+```bash
+sudo -u web test -w /var/www/ekar && echo "OK: web can write /var/www/ekar" || echo "FAIL"
+sudo -u web test -w /var/www/ekar/.next 2>/dev/null && echo "OK: web can write .next" || echo "NOTE: .next doesn't exist yet"
+sudo -u web test -w /var/www/ekar/node_modules 2>/dev/null && echo "OK: web can write node_modules" || echo "NOTE: node_modules doesn't exist yet"
+```
+
+fix if any fail
+
+```bash
+sudo chown -R web:web /var/www/ekar
+```
+
+# Environment variables (least confusing way)
+Put secrets in: /etc/ekar/ekar.env (root-owned)
+
+```bash
+sudo mkdir -p /etc/ekar
+sudo chown root:root /etc/ekar
+sudo chmod 700 /etc/ekar
+sudo nano /etc/ekar/ekar.env
+```
+add the contents and lock it
+
+```bash
+sudo chown root:root /etc/ekar/ekar.env
+sudo chmod 600 /etc/ekar/ekar.env
+sudo systemctl edit --full ekar
+
+```
+
+If your build requires env vars
+
+```bash
+cd /var/www/ekar
+sudo -u web -H bash -c 'set -a; source /etc/ekar/ekar.env; set +a; npm ci && npm run build'
+```
+
+# Deploy using winscp
+
+```bash
+sudo systemctl stop ekar #Stop the service (recommended)
+sudo rsync -a --delete --chown=web:web /var/www/ekar_upload/ /var/www/ekar/ #Copy staging to live AND force correct ownership
+# Build as web (with env loaded)
+cd /var/www/ekar
+sudo -u web -H bash -c 'set -a; source /etc/ekar/ekar.env; set +a; npm ci && npm run build'
+#Re-apply Nginx read perms for static folders
+sudo chgrp -R www-data /var/www/ekar/public /var/www/ekar/media 2>/dev/null || true
+sudo find /var/www/ekar/public /var/www/ekar/media -type d -exec chmod 750 {} \; 2>/dev/null || true
+sudo find /var/www/ekar/public /var/www/ekar/media -type f -exec chmod 640 {} \; 2>/dev/null || true
+#Start service again
+sudo systemctl start ekar
+sudo systemctl status ekar --no-pager
+#Quick health checks
+curl -I http://127.0.0.1:3000/
+sudo nginx -t && sudo systemctl reload nginx
+
+```
+
+
+```bash
+ls -ld /var/www/ekar_upload
+#Should show owner ekardeploy.
+
+```
+
+if not
+
+```bash
+sudo chown ekardeploy:ekardeploy /var/www/ekar_upload
+sudo chmod 700 /var/www/ekar_upload
+```
+
+```bash
+ls -ld /var/www/ekar
+#Should show owner web.
+```
+
+if not
+
+```bash
+sudo chown -R web:web /var/www/ekar
+
+```
+
+```bash
+systemctl show -p User -p Group -p WorkingDirectory ekar
+#Should show User=web, WorkingDirectory=/var/www/ekar.
+```
+
+if something breaks, fastest debug
+
+App won’t start
+
+```bash
+sudo journalctl -u ekar -e --no-pager
+
+```
+
+Nginx shows 403 for denied.html/images/media
+
+```bash
+sudo tail -n 100 /var/log/nginx/error.log
+sudo -u www-data test -r /var/www/ekar/public/denied.html; echo $?
+```
+
+npm permissions errors (EACCES)
+```bash
+sudo find /var/www/ekar -maxdepth 2 -not -user web -ls | head
+sudo chown -R web:web /var/www/ekar
+```
 
