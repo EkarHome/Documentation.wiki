@@ -481,7 +481,7 @@ mmdblookup --file /usr/share/GeoIP/GeoLite2-City.mmdb --ip 8.8.8.8 country iso_c
 ```bash
 sudo apt update && sudo apt -y upgrade
 sudo apt -y install build-essential curl unzip
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt -y install nodejs
 node -v && npm -v
 ```
