@@ -690,8 +690,14 @@ sudo -u web -H bash -lc 'cd /var/www/ekar && psql -h 127.0.0.1 -U ekarapp -d eka
 Run as `web` to avoid file permission issues:
 
 ```bash
-cd /var/www/ekar
-sudo -u web -H node scripts/provision-user.js --email you@example.com --role admin --password "CHANGEME"
+#cd /var/www/ekar
+#sudo -u web -H node scripts/provision-user.js --email you@example.com --role admin --password "CHANGEME"
+sudo systemd-run --pty --wait --collect --unit=ekar-provision-$(date +%s) \
+  -p User=web -p Group=web \
+  -p WorkingDirectory=/var/www/ekar \
+  -p EnvironmentFile=/etc/ekar/ekar.env \
+  /bin/bash -lc 'node scripts/provision-user.js --email "****" --role **** --password "*****"'
+
 ```
 
 Logs:
