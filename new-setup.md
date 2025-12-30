@@ -572,8 +572,15 @@ sudo chmod 600 /etc/ekar/ekar.env
 ## 20) Build the app (as web, with env loaded)
 
 ```bash
-cd /var/www/ekar
-sudo -u web -H bash -c 'set -a; source /etc/ekar/ekar.env; set +a; npm ci && npm run build'
+#cd /var/www/ekar
+#sudo -u web -H bash -c 'set -a; source /etc/ekar/ekar.env; set +a; npm ci && npm run build'
+
+sudo systemd-run --unit=ekar-build --wait --collect \
+  -p User=web -p Group=web \
+  -p WorkingDirectory=/var/www/ekar \
+  -p EnvironmentFile=/etc/ekar/ekar.env \
+  /bin/bash -lc 'npm ci && npm run build'
+
 ```
 
 ---
