@@ -47,6 +47,7 @@ apt -y install sudo curl wget ca-certificates gnupg2 lsb-release
 apt -y install ufw fail2ban unattended-upgrades apt-listchanges
 apt -y install vim-tiny nano less htop iotop iftop iproute2 dnsutils lsof psmisc
 apt -y install rsyslog logrotate
+apt -y install rsync
 apt -y install openssh-server
 ```
 
