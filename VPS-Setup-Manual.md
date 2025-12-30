@@ -483,21 +483,33 @@ nano /etc/systemd/system/ekar.service   # Create systemd service to manage the N
 [Unit]
 Description=Ekar Next.js App                 # Service description
 After=network.target                         # Start after network is available
+Wants=network.target
 
 [Service]
 Type=simple                                  # Simple service type for Node.js app
 WorkingDirectory=/var/www/ekar               # Directory where the app runs
 User=web                                     # Run as dedicated 'web' user
 Group=web                                    # Run as 'web' group
+EnvironmentFile=/etc/ekar/ekar.env           # Load all secrets here (NOT in /var/www/ekar)
 Environment=NODE_ENV=production              # Set production environment
 Environment=PORT=3000                        # Define app port
-Environment=PATH=/usr/local/bin:/usr/bin:/bin # Ensure proper PATH for binaries
+Environment=HOME=/var/www/ekar
+Environment=PATH=/usr/bin:/bin               # Ensure proper PATH for binaries
+
 ExecStart=/usr/bin/npm run start --silent    # Command to start the app
 Restart=on-failure                           # Restart on crash
 RestartSec=3                                 # Wait 3 seconds before restarting
 KillSignal=SIGINT                             # Gracefully stop the app
 TimeoutStopSec=10                            # Timeout for stopping service
 SyslogIdentifier=ekar                        # Logs identifier in syslog
+
+# --- Minimal safe hardening (won't break most Next.js apps) ---
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+# Allow writes only where the app should write
+ReadWritePaths=/var/www/ekar
 
 [Install]
 WantedBy=multi-user.target                   # Enable service to start at boot
