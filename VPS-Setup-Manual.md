@@ -146,17 +146,18 @@ awk -F: '($3>=1000)&&($1!="nobody"){print $1" uid="$3" home="$6" shell="$7}' /et
 
 
 ```bash
+EUSER=[add new user here]
 whoami
-adduser [uname]  
-usermod -aG sudo [uname]
-id [uname]
+adduser $EUSER
+usermod -aG sudo $EUSER
+id $EUSER
 ```
 **On your laptop**
 * Generate a modern Ed25519 keypair with stronger KDF rounds (-a 64) to protect the private key at rest.
 > * Security: key-based auth is far more resistant to brute-force than passwords.
 * Print the public key so you can copy it to the server.
 > * Security: you ONLY share the .pub key—never the private key.
-install -d -m 700 -o [uname]-g [uname]/home/[uname]/.ssh
+install -d -m 700 -o $EUSER -g $EUSER /home/$EUSER/.ssh
 ```powershell
 ssh-keygen -t ed25519 -a 64 -f $env:USERPROFILE\.ssh\[filename] -C "[uname]@ekar"
 type $env:USERPROFILE\.ssh\[filename].pub
@@ -169,20 +170,20 @@ type $env:USERPROFILE\.ssh\[filename].pub
 * Ensures the directory and file are owned by the correct user to prevent privilege confusion and SSH refusing the key.
 
 ```bash
-install -d -m 700 -o $USERNAME -g $USERNAME /home/$USERNAME/.ssh
-touch /home/$USERNAME/.ssh/authorized_keys
-chmod 600 /home/$USERNAME/.ssh/authorized_keys
-chown -R $USERNAME:$USERNAME /home/$USERNAME/.ssh
-nano /home/$USERNAME/.ssh/authorized_keys
+install -d -m 700 -o $EUSER -g $EUSER /home/$EUSER/.ssh
+touch /home/$EUSER/.ssh/authorized_keys
+chmod 600 /home/$EUSER/.ssh/authorized_keys
+chown -R $EUSER:$EUSER /home/$EUSER/.ssh
+nano /home/$EUSER/.ssh/authorized_keys
 ```
 add the key generated on your laptop and save
 
 * Re-apply ownership and permissions as a sanity check.
 > Security: avoids “bad ownership or modes” errors and prevents accidentally open perms.
 ```bash
-chown -R $USERNAME:$USERNAME /home/$USERNAME/.ssh
-chmod 700 /home/$USERNAME/.ssh
-chmod 600 /home/$USERNAME/.ssh/authorized_keys
+chown -R $EUSER:$EUSER /home/$EUSER/.ssh
+chmod 700 /home/$EUSER/.ssh
+chmod 600 /home/$EUSER/.ssh/authorized_keys
 ```
 * Remove old host key entry for the IP.
 > Security: prevents connecting while your laptop still distrusts the server; use this after rebuild/reinstall.
@@ -307,9 +308,9 @@ sshd -T | egrep -i 'permitrootlogin|passwordauthentication|kbdinteractiveauthent
 > Using -i with IdentitiesOnly ensures the specific key is used and no other keys interfere.
 
 ```powershell
-ssh root@YOUR_VPS_IP #should be blocked
-ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no USER@YOUR_VPS_IP #should be blocked
-ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes USER@YOUR_VPS_IP
+ssh root@85.209.95.66 #should be blocked
+ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no USER@85.209.95.66 #should be blocked
+ssh -i $env:USERPROFILE\.ssh\KEY_NAME -o IdentitiesOnly=yes USER@85.209.95.66
 ```
 
 ### Configuring UFW
