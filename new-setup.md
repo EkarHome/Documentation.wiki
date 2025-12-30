@@ -965,6 +965,10 @@ sudo chown -R web:web /var/www/ekar
 sudo chgrp -R www-data /var/www/ekar/public /var/www/ekar/media 2>/dev/null || true
 sudo find /var/www/ekar/public /var/www/ekar/media -type d -exec chmod 750 {} \; 2>/dev/null || true
 sudo find /var/www/ekar/public /var/www/ekar/media -type f -exec chmod 640 {} \; 2>/dev/null || true
+
+sudo chmod 755 /var/www/ekar
+sudo chmod 755 /var/www/ekar/public
+sudo chmod 755 /var/www/ekar/public/images
 ```
 
 Test denied page access:
