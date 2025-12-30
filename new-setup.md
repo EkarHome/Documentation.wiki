@@ -677,8 +677,10 @@ exit
 ### Initialize schema (run AFTER DB exists)
 
 ```bash
-cd /var/www/ekar
-PGPASSWORD='CHANGEME_STRONG_PASSWORD' psql -h 127.0.0.1 -U ekarapp -d ekar -f database_init/init.sql
+#cd /var/www/ekar
+#PGPASSWORD='CHANGEME_STRONG_PASSWORD' psql -h 127.0.0.1 -U ekarapp -d ekar -f database_init/init.sql
+sudo -u web -H bash -lc 'cd /var/www/ekar && psql -h 127.0.0.1 -U ekarapp -d ekar -f database_init/init.sql'
+
 ```
 
 ---
