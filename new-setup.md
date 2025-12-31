@@ -563,8 +563,15 @@ DATABASE_URL=postgres://ekarapp:CHANGEME_PASSWORD@127.0.0.1:5432/ekar
 Lock file:
 
 ```bash
-sudo chown root:root /etc/ekar/ekar.env
-sudo chmod 600 /etc/ekar/ekar.env
+#sudo chown root:root /etc/ekar/ekar.env
+#sudo chmod 600 /etc/ekar/ekar.env
+#the below is needed for the service to access and read the file.
+sudo chown root:web /etc/ekar/ekar.env
+sudo chmod 640 /etc/ekar/ekar.env
+
+sudo chown root:web /etc/ekar
+sudo chmod 750 /etc/ekar
+
 ```
 
 ---
