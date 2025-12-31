@@ -1091,3 +1091,63 @@ That’s it — you’re now editing the same staging folder used for uploads. :
     ls -ld /var/www/ekar_upload
 
   - Expected: owned by `ekardeploy` with restrictive permissions. :contentReference[oaicite:5]{index=5}
+
+# Connect pgAdmin to the `ekar` Postgres DB on the VPS (Secure) — SSH Tunnel
+
+This guide lets you connect **pgAdmin on your laptop** to **Postgres on the VPS** **without opening port 5432 to the internet**.
+
+✅ Recommended: **SSH tunnel**  
+❌ Not recommended: opening Postgres `5432` publicly
+
+---
+
+## Prereqs
+
+- SSH works to the VPS using your key
+- SSH port is **49222**
+- SSH user is **ekardeploy**
+- Postgres is on the VPS (default port **5432**)
+- DB name: **ekar**
+- DB user (example): **ekarapp**
+
+---
+
+## Option A (Recommended): Use pgAdmin built-in SSH Tunnel
+
+### 1) Create/Register a server in pgAdmin
+In pgAdmin:
+- Right-click **Servers** → **Register** → **Server…**
+
+#### General tab
+- Name: `ekar (VPS)`
+
+#### Connection tab
+- **Host name/address:** `127.0.0.1`
+- **Port:** `5432`
+- **Maintenance database:** `ekar`
+- **Username:** `ekarapp`
+- **Password:** *(your DB password)*
+
+#### SSH Tunnel tab
+- ✅ **Use SSH tunneling:** ON
+- **Tunnel host:** `YOUR_VPS_IP_OR_DOMAIN`
+- **Tunnel port:** `49222`
+- **Username:** `ekardeploy`
+- **Authentication:** `Identity file`
+- **Identity file:** `C:\Users\<YOU>\.ssh\ekar_vps_ed25519` *(private key, not .pub)*
+- **Passphrase:** *(only if your key has one)*
+
+Click **Save** and connect.
+
+---
+
+## Option B: PowerShell SSH Tunnel + pgAdmin (Very reliable)
+
+This option makes the tunnel in PowerShell first, then pgAdmin connects locally.
+
+### 1) Start tunnel in PowerShell
+Use a local port like **5433** to avoid conflicts:
+
+```powershell
+ssh -p 49222 -i $env:USERPROFILE\.ssh\ekar_vps_ed25519 -N -L 5433:127.0.0.1:5432 ekardeploy@YOUR_VPS_IP
+
