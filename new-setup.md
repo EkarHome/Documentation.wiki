@@ -1033,3 +1033,54 @@ sudo -u www-data test -r /var/www/ekar/public/denied.html; echo $?
 sudo find /var/www/ekar -maxdepth 2 -not -user web -ls | head
 sudo chown -R web:web /var/www/ekar
 ```
+
+* * *
+## 29) How to connect VS Code to `/var/www/ekar_upload` using the SSH key
+
+> This uses the same `ekardeploy` SSH key setup from earlier and connects VS Code to the staging folder `/var/www/ekar_upload`. :contentReference[oaicite:0]{index=0}
+
+### A) Prereqs (local PC)
+1) Install **Visual Studio Code**
+2) Install VS Code extension: **Remote - SSH** (by Microsoft)
+3) Confirm you can SSH from your PC first (Windows example):
+
+    ssh -p 49222 -i $env:USERPROFILE\.ssh\ekar_vps_ed25519 -o IdentitiesOnly=yes ekardeploy@YOUR_VPS_IP
+
+> SSH runs on port **49222** in this setup, and the key file name shown is `ekar_vps_ed25519`. :contentReference[oaicite:1]{index=1}
+
+### B) Add an SSH config entry (recommended)
+Edit (or create) your SSH config:
+
+- **Windows:** `C:\Users\<YOU>\.ssh\config`
+- **Mac/Linux:** `~/.ssh/config`
+
+Add:
+
+    Host ekar-vps
+      HostName YOUR_VPS_IP_OR_DOMAIN
+      User ekardeploy
+      Port 49222
+      IdentityFile ~/.ssh/ekar_vps_ed25519
+      IdentitiesOnly yes
+
+> Keep the private key local (do not paste keys into the wiki or any repo). :contentReference[oaicite:2]{index=2}
+
+### C) Connect from VS Code
+1) Open VS Code  
+2) Press `Ctrl+Shift+P` → run: **Remote-SSH: Connect to Host...**  
+3) Pick: `ekar-vps`  
+4) After it connects, go to **File → Open Folder** and open:
+
+    /var/www/ekar_upload
+
+That’s it — you’re now editing the same staging folder used for uploads. :contentReference[oaicite:3]{index=3}
+
+### D) Common issues (quick fixes)
+- **Permission denied (publickey)**  
+  - Make sure you’re using the correct private key (`ekar_vps_ed25519`) and the correct port (`49222`). :contentReference[oaicite:4]{index=4}
+- **VS Code can connect but you can’t open `/var/www/ekar_upload`**  
+  - Confirm the folder exists and is owned by `ekardeploy`:
+
+    ls -ld /var/www/ekar_upload
+
+  - Expected: owned by `ekardeploy` with restrictive permissions. :contentReference[oaicite:5]{index=5}
